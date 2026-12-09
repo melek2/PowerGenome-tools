@@ -120,7 +120,65 @@ def get_regional_groups(hierarchy_df, grouping_column, valid_bas):
 
     return groups
 
+def agglomerative_cluster_balanced(graph, n_clusters, node_population):
+    """
+    Contiguity-constrained agglomerative clustering that balances population.
 
+    Greedy rule: at each step, merge the two graph-adjacent clusters with the
+    smallest combined population. Edge weights are ignored.
+
+    node_population: dict {node: population}
+    """
+    nodes = list(graph.nodes())
+    n = len(nodes)
+
+    if n <= n_clusters:
+        return {i: {node} for i, node in enumerate(nodes)}
+
+    clusters = {i: {node} for i, node in enumerate(nodes)}
+    node_to_cluster = {node: i for i, node in enumerate(nodes)}
+    cluster_pop = {
+        i: float(node_population.get(node, 0.0)) for i, node in enumerate(nodes)
+    }
+
+    # Adjacency: set of unordered (c1, c2) pairs that share at least one edge
+    adjacency = set()
+    for u, v in graph.edges():
+        c1, c2 = node_to_cluster[u], node_to_cluster[v]
+        if c1 != c2:
+            adjacency.add((min(c1, c2), max(c1, c2)))
+
+    while len(clusters) > n_clusters:
+        if not adjacency:
+            break
+
+        # Pick adjacent pair with smallest combined population
+        best_pair = min(adjacency, key=lambda k: cluster_pop[k[0]] + cluster_pop[k[1]])
+        c1, c2 = best_pair
+
+        # Merge c2 into c1
+        clusters[c1].update(clusters[c2])
+        cluster_pop[c1] += cluster_pop[c2]
+        del clusters[c2]
+        del cluster_pop[c2]
+        for node in clusters[c1]:
+            node_to_cluster[node] = c1
+
+        # Rewire adjacency: anything touching c2 now touches c1
+        new_adjacency = set()
+        for ca, cb in adjacency:
+            if ca == c2 or cb == c2:
+                other = cb if ca == c2 else ca
+                if other != c1:
+                    new_adjacency.add((min(c1, other), max(c1, other)))
+            else:
+                new_adjacency.add((ca, cb))
+        adjacency = new_adjacency
+
+    result = {}
+    for i, (_, nodes_set) in enumerate(clusters.items()):
+        result[i] = nodes_set
+    return result
 def agglomerative_cluster(graph, n_clusters, linkage="sum"):
     """
     Perform agglomerative clustering on a graph.

@@ -42,6 +42,7 @@ from clustering_algorithms import (
     agglomerative_cluster,
     build_transmission_graph,
     calculate_modularity,
+    agglomerative_cluster_balanced,  #
     find_optimal_clusters,
     generate_cluster_names,
     get_regional_groups,
@@ -735,7 +736,140 @@ async def load_data():
         )
 
     state.hierarchy_df = pd.read_csv(StringIO(hierarchy_text))
-
+    state.ba_population = {'p1': 5332062,
+    'p2': 1621289,
+    'p3': 854317,
+    'p4': 150512,
+    'p5': 3628310,
+    'p6': 579400,
+    'p7': 64661,
+    'p8': 79329,
+    'p9': 15926605,
+    'p10': 20126530,
+    'p11': 3298799,
+    'p12': 868596,
+    'p13': 2398871,
+    'p14': 355602,
+    'p15': 1086448,
+    'p16': 559569,
+    'p17': 457969,
+    'p18': 410450,
+    'p19': 8615,
+    'p20': 205121,
+    'p21': 210305,
+    'p22': 41781,
+    'p23': 62587,
+    'p24': 272945,
+    'p25': 3346735,
+    'p26': 156878,
+    'p27': 226479,
+    'p28': 6160448,
+    'p29': 64800,
+    'p30': 1130657,
+    'p31': 1855700,
+    'p32': 172368,
+    'p33': 4591248,
+    'p34': 1366245,
+    'p35': 55078,
+    'p36': 286406,
+    'p37': 510162,
+    'p38': 752301,
+    'p39': 99487,
+    'p40': 600503,
+    'p41': 1305475,
+    'p42': 260630,
+    'p43': 5068222,
+    'p44': 137794,
+    'p45': 697822,
+    'p46': 848915,
+    'p47': 274556,
+    'p48': 887914,
+    'p49': 27735,
+    'p50': 2698218,
+    'p51': 1369440,
+    'p52': 112050,
+    'p53': 2858556,
+    'p54': 1660454,
+    'p55': 1009019,
+    'p56': 1065175,
+    'p57': 452334,
+    'p58': 4265849,
+    'p59': 875784,
+    'p60': 158359,
+    'p61': 420687,
+    'p62': 408192,
+    'p63': 10930571,
+    'p64': 3859594,
+    'p65': 4958269,
+    'p66': 1590760,
+    'p67': 6748367,
+    'p68': 326505,
+    'p69': 321679,
+    'p70': 2221987,
+    'p71': 123559,
+    'p72': 2898404,
+    'p73': 184836,
+    'p74': 242527,
+    'p75': 824494,
+    'p76': 952149,
+    'p77': 291964,
+    'p78': 790991,
+    'p79': 2252462,
+    'p80': 9489127,
+    'p81': 1713915,
+    'p82': 581156,
+    'p83': 925960,
+    'p84': 369194,
+    'p85': 2023179,
+    'p86': 331891,
+    'p87': 2288217,
+    'p88': 654828,
+    'p89': 2624318,
+    'p90': 2533381,
+    'p91': 1174308,
+    'p92': 7227750,
+    'p93': 704418,
+    'p94': 11180878,
+    'p95': 2074483,
+    'p96': 3404348,
+    'p97': 5567260,
+    'p98': 5478764,
+    'p99': 7364395,
+    'p100': 251129,
+    'p101': 14352997,
+    'p102': 7844910,
+    'p103': 9291599,
+    'p104': 606333,
+    'p105': 3656917,
+    'p106': 1361332,
+    'p107': 1906026,
+    'p108': 362350,
+    'p109': 3248424,
+    'p110': 273180,
+    'p111': 4547881,
+    'p112': 4470190,
+    'p113': 1113858,
+    'p114': 1751375,
+    'p115': 2379644,
+    'p116': 1087399,
+    'p117': 682580,
+    'p118': 1150256,
+    'p119': 248135,
+    'p120': 173737,
+    'p121': 552035,
+    'p122': 10277235,
+    'p123': 6413435,
+    'p124': 45415,
+    'p125': 1051917,
+    'p126': 9500851,
+    'p127': 16938901,
+    'p128': 2928347,
+    'p129': 648493,
+    'p130': 1409032,
+    'p131': 7136171,
+    'p132': 3675069,
+    'p133': 1112308,
+    'p134': 1405012}
     update_loading_text("Loading transmission data...")
 
     response = await fetch("./data/transmission_capacity_reeds.csv")
@@ -1035,7 +1169,17 @@ def run_clustering(
             actual_target = max(1, target_regions - num_unclustered)
             actual_target = min(actual_target, len(cluster_bas))
 
-            if method == "louvain":
+            # if method == "louvain":
+            #     clusters, _, modularity_val, _, _ = find_optimal_clusters(
+            if method == "balanced-pop":
+                graph = build_transmission_graph(state.transmission_df, cluster_bas)
+                raw = agglomerative_cluster_balanced(
+                    graph,
+                    n_clusters=actual_target,
+                    node_population=state.ba_population,
+                )
+                clusters = {i: set(nodes) for i, nodes in raw.items()}
+            elif method == "louvain":
                 clusters, _, modularity_val, _, _ = find_optimal_clusters(
                     hierarchy,
                     state.transmission_df,
@@ -6075,23 +6219,79 @@ def _format_renewables_capacity_comments():
     if not cap_map:
         return ""
 
-    lines = ["# Selected renewables capacity by region (MW)"]
+    # Build supply-curve payload so we can count formed groups per (region, tech)
+    try:
+        sc_payload = _build_renewables_supply_curve_payload()
+    except Exception:
+        sc_payload = {}
+    if not isinstance(sc_payload, dict):
+        sc_payload = {}
+
+    # First pass: compute totals per tech and build per-region rows
+    tech_totals = {}  # tech -> (total_mw, total_groups, [(region, mw, groups), ...])
     for tech in ["landbasedwind", "utilitypv"]:
         tech_caps = cap_map.get(tech)
         if not isinstance(tech_caps, dict) or not tech_caps:
             continue
-        lines.append(f"# {tech}:")
+
+        total_capacity = 0.0
+        total_groups = 0
+        region_rows = []
         for region_name in sorted(tech_caps.keys()):
             cap_val = tech_caps[region_name]
             try:
-                cap_display = int(round(float(cap_val)))
+                cap_float = float(cap_val)
+            except Exception:
+                cap_float = 0.0
+            total_capacity += cap_float
+
+            try:
+                cap_display = int(round(cap_float))
             except Exception:
                 cap_display = cap_val
-            lines.append(f"#   {region_name}: {cap_display}")
 
-    return "\n".join(lines) if len(lines) > 1 else ""
+            region_tech_payload = (
+                sc_payload.get(region_name, {}).get(tech, {})
+                if isinstance(sc_payload.get(region_name), dict)
+                else {}
+            )
+            aggregated = region_tech_payload.get("aggregated", [])
+            region_groups = len(aggregated) if isinstance(aggregated, list) else 0
+            total_groups += region_groups
 
+            region_rows.append((region_name, cap_display, region_groups))
 
+        tech_totals[tech] = (total_capacity, total_groups, region_rows)
+
+    if not tech_totals:
+        return ""
+
+    wind_mw, wind_groups, _ = tech_totals.get("landbasedwind", (0.0, 0, []))
+    solar_mw, solar_groups, _ = tech_totals.get("utilitypv", (0.0, 0, []))
+    combined_mw = wind_mw + solar_mw
+    combined_groups = wind_groups + solar_groups
+
+    # Top three summary lines
+    lines = [
+        f"# TOTAL wind+solar         : {combined_mw:,.0f} MW ({combined_mw/1e6:.2f} TW), {combined_groups:,} groups",
+        f"# TOTAL wind  (all regions): {wind_mw:,.0f} MW ({wind_mw/1e6:.2f} TW), {wind_groups:,} groups",
+        f"# TOTAL solar (all regions): {solar_mw:,.0f} MW ({solar_mw/1e6:.2f} TW), {solar_groups:,} groups",
+        "# Selected renewables capacity by region (MW)",
+    ]
+
+    # Per-tech breakdown
+    for tech in ["landbasedwind", "utilitypv"]:
+        if tech not in tech_totals:
+            continue
+        total_capacity, total_groups, region_rows = tech_totals[tech]
+        lines.append(f"# {tech}:")
+        lines.append(
+            f"#   TOTAL (all regions): {int(round(total_capacity))} MW, {total_groups} groups"
+        )
+        for region_name, cap_display, region_groups in region_rows:
+            lines.append(f"#   {region_name}: {cap_display} MW, {region_groups} groups")
+
+    return "\n".join(lines)
 def _update_renewables_suggested_counts(wind_count, solar_count):
     el = document.getElementById("renewablesSuggestedCounts")
     if el:
